@@ -1,0 +1,229 @@
+//! Building a `Provider` snapshot from fetched ranges, comparing it with the
+//! one stored on disk, and writing it.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use clap::ValueEnum;
+use jiff::Timestamp;
+use url::Url;
+
+use crate::model::{Provider, ProviderKind, Ranges, Source, SourceError, Terms, TermsError};
+
+#[derive(Debug, thiserror::Error)]
+pub enum SnapshotError {
+    #[error("bad upstream url {url:?}: {source}")]
+    Url {
+        url: &'static str,
+        source: url::ParseError,
+    },
+    #[error("bad source list: {0}")]
+    Source(#[from] SourceError),
+    #[error("bad terms: {0}")]
+    Terms(#[from] TermsError),
+    #[error("{path}: {source}")]
+    Io { path: PathBuf, source: io::Error },
+    #[error("{path}: stored snapshot is not valid ({source}); fix or delete it")]
+    BadStored {
+        path: PathBuf,
+        source: serde_json::Error,
+    },
+}
+
+/// How a freshly built snapshot relates to the stored one.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Status {
+    /// Nothing stored yet.
+    New,
+    /// Same data; only the fetch time would differ. Nothing to write.
+    Unchanged,
+    /// Prefixes added/removed (both may be empty if only `source`/`terms` changed).
+    Changed { added: Ranges, removed: Ranges },
+}
+
+/// Sort and dedupe, so the output is the same whatever order upstream used.
+pub fn normalize(ranges: Ranges) -> Ranges {
+    let v4: BTreeSet<_> = ranges.v4.into_iter().collect();
+    let v6: BTreeSet<_> = ranges.v6.into_iter().collect();
+    Ranges {
+        v4: v4.into_iter().collect(),
+        v6: v6.into_iter().collect(),
+    }
+}
+
+/// Build a snapshot for `kind` from freshly fetched ranges.
+pub fn build(
+    kind: ProviderKind,
+    ranges: Ranges,
+    now: Timestamp,
+) -> Result<Provider, SnapshotError> {
+    let upstream = kind.upstream();
+    let urls = upstream
+        .urls()
+        .iter()
+        .map(|&url| Url::parse(url).map_err(|source| SnapshotError::Url { url, source }))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Provider {
+        kind,
+        source: Source::try_new(urls)?,
+        terms: Terms::try_new(upstream.terms().to_string())?,
+        updated: now,
+        ranges: normalize(ranges),
+        groups: BTreeMap::new(),
+    })
+}
+
+/// `<dir>/<kind>.json`, using the same name as the CLI argument.
+pub fn path_for(dir: &Path, kind: ProviderKind) -> PathBuf {
+    let name = kind
+        .to_possible_value()
+        .expect("no ProviderKind variant is skipped");
+    dir.join(format!("{}.json", name.get_name()))
+}
+
+/// The stored snapshot for `kind`, or `None` if there is none yet.
+pub fn load(dir: &Path, kind: ProviderKind) -> Result<Option<Provider>, SnapshotError> {
+    let path = path_for(dir, kind);
+    match fs::read_to_string(&path) {
+        Ok(text) => serde_json::from_str(&text)
+            .map(Some)
+            .map_err(|source| SnapshotError::BadStored { path, source }),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(source) => Err(SnapshotError::Io { path, source }),
+    }
+}
+
+/// Compare everything except `updated`.
+pub fn compare(stored: Option<&Provider>, new: &Provider) -> Status {
+    let Some(old) = stored else {
+        return Status::New;
+    };
+    let new_with_old_time = Provider {
+        updated: old.updated,
+        ..new.clone()
+    };
+    if &new_with_old_time == old {
+        return Status::Unchanged;
+    }
+    Status::Changed {
+        added: difference(&new.ranges, &old.ranges),
+        removed: difference(&old.ranges, &new.ranges),
+    }
+}
+
+/// Prefixes in `a` that are not in `b`.
+fn difference(a: &Ranges, b: &Ranges) -> Ranges {
+    Ranges {
+        v4: a.v4.iter().filter(|n| !b.v4.contains(n)).copied().collect(),
+        v6: a.v6.iter().filter(|n| !b.v6.contains(n)).copied().collect(),
+    }
+}
+
+/// Pretty JSON, one prefix per line, trailing newline.
+pub fn to_json(provider: &Provider) -> String {
+    let mut json = serde_json::to_string_pretty(provider).expect("Provider always serializes");
+    json.push('\n');
+    json
+}
+
+/// Write the snapshot atomically: a crash leaves the old file or the new
+/// one, never half of one.
+pub fn write(dir: &Path, provider: &Provider) -> Result<PathBuf, SnapshotError> {
+    let io_err = |path: &Path| {
+        let path = path.to_path_buf();
+        move |source| SnapshotError::Io { path, source }
+    };
+    let path = path_for(dir, provider.kind);
+    let tmp = path.with_extension("json.tmp");
+    fs::create_dir_all(dir).map_err(io_err(dir))?;
+    fs::write(&tmp, to_json(provider)).map_err(io_err(&tmp))?;
+    fs::rename(&tmp, &path).map_err(io_err(&path))?;
+    Ok(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ranges(v4: &[&str], v6: &[&str]) -> Ranges {
+        Ranges {
+            v4: v4.iter().map(|s| s.parse().unwrap()).collect(),
+            v6: v6.iter().map(|s| s.parse().unwrap()).collect(),
+        }
+    }
+
+    fn cloudflare(r: Ranges, now: &str) -> Provider {
+        build(ProviderKind::Cloudflare, r, now.parse().unwrap()).unwrap()
+    }
+
+    const DAY1: &str = "2026-12-14T00:00:00Z";
+    const DAY2: &str = "2026-12-15T00:00:00Z";
+
+    #[test]
+    fn build_sorts_and_dedupes() {
+        let p = cloudflare(
+            ranges(&["10.0.0.0/8", "1.0.0.0/8", "10.0.0.0/8"], &[]),
+            DAY1,
+        );
+        assert_eq!(p.ranges, ranges(&["1.0.0.0/8", "10.0.0.0/8"], &[]));
+    }
+
+    #[test]
+    fn nothing_stored_is_new() {
+        let p = cloudflare(ranges(&["10.0.0.0/8"], &[]), DAY1);
+        assert_eq!(compare(None, &p), Status::New);
+    }
+
+    #[test]
+    fn same_data_later_is_unchanged() {
+        let old = cloudflare(ranges(&["10.0.0.0/8", "1.0.0.0/8"], &[]), DAY1);
+        // Same prefixes, different upstream order, fetched a day later.
+        let new = cloudflare(ranges(&["1.0.0.0/8", "10.0.0.0/8"], &[]), DAY2);
+        assert_eq!(compare(Some(&old), &new), Status::Unchanged);
+    }
+
+    #[test]
+    fn reports_added_and_removed() {
+        let old = cloudflare(ranges(&["1.0.0.0/8", "10.0.0.0/8"], &[]), DAY1);
+        let new = cloudflare(ranges(&["10.0.0.0/8"], &["2400:cb00::/32"]), DAY2);
+        assert_eq!(
+            compare(Some(&old), &new),
+            Status::Changed {
+                added: ranges(&[], &["2400:cb00::/32"]),
+                removed: ranges(&["1.0.0.0/8"], &[]),
+            }
+        );
+    }
+
+    #[test]
+    fn json_round_trips_byte_for_byte() {
+        let p = cloudflare(ranges(&["10.0.0.0/8"], &["2400:cb00::/32"]), DAY1);
+        let json = to_json(&p);
+        let back: Provider = serde_json::from_str(&json).unwrap();
+        assert_eq!(to_json(&back), json);
+    }
+
+    #[test]
+    fn write_then_load_round_trips() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = cloudflare(ranges(&["10.0.0.0/8"], &[]), DAY1);
+
+        assert_eq!(load(dir.path(), ProviderKind::Cloudflare).unwrap(), None);
+        let path = write(dir.path(), &p).unwrap();
+        assert_eq!(path, dir.path().join("cloudflare.json"));
+        assert_eq!(load(dir.path(), ProviderKind::Cloudflare).unwrap(), Some(p));
+        assert!(!dir.path().join("cloudflare.json.tmp").exists());
+    }
+
+    #[test]
+    fn corrupt_stored_file_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("cloudflare.json"), "<html>oops</html>").unwrap();
+        assert!(matches!(
+            load(dir.path(), ProviderKind::Cloudflare),
+            Err(SnapshotError::BadStored { .. })
+        ));
+    }
+}

@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://devenv.sh/devenv.schema.json
+inputs:
+  # This repo's own flake, so the shell and `nix build` share one nixpkgs.
+  # git+file (not path:) copies only tracked files - never target/.
+  nips:
+    url: git+file:.
+    flake: true
+  nixpkgs:
+    follows: nips/nixpkgs
+  rust-overlay:
+    url: github:oxalica/rust-overlay
+    inputs:
+      nixpkgs:
+        follows: nixpkgs
+  git-hooks:
+    url: github:cachix/git-hooks.nix
+    inputs:
+      nixpkgs:
+        follows: nixpkgs
