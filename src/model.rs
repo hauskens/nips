@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ipnet::{Ipv4Net, Ipv6Net};
 use jiff::Timestamp;
@@ -23,6 +23,8 @@ use url::Url;
 #[serde(rename_all = "kebab-case")]
 pub enum ProviderKind {
     Cloudflare,
+    /// Special-purpose ranges (RFC 1918, loopback, …), built into the crate.
+    Special,
 }
 
 /// The upstream URLs a snapshot was built from. Never empty; sorted and
@@ -42,11 +44,32 @@ pub struct Source(Vec<Url>);
 )]
 pub struct Terms(String);
 
+/// A label for selecting lists (`cdn`, `private`, …): lowercase ASCII
+/// letters, digits and `-`.
+#[nutype(
+    validate(predicate = |t: &str| !t.is_empty()
+        && t.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')),
+    derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, AsRef, Deref, Serialize, Deserialize)
+)]
+pub struct Tag(String);
+
 /// One list of prefixes, split by address family.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ranges {
     pub v4: Vec<Ipv4Net>,
     pub v6: Vec<Ipv6Net>,
+}
+
+/// A named sub-list of a provider, with its own tags.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Group {
+    #[serde(flatten)]
+    pub ranges: Ranges,
+    #[serde(default)]
+    pub tags: BTreeSet<Tag>,
+    /// What the group is, in the upstream's words (e.g. IANA's `Name`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,10 +78,12 @@ pub struct Provider {
     pub source: Source,
     pub terms: Terms,
     pub updated: Timestamp,
+    #[serde(default)]
+    pub tags: BTreeSet<Tag>,
     /// Union of all groups (or the whole list, for providers without groups).
     #[serde(flatten)]
     pub ranges: Ranges,
-    pub groups: BTreeMap<String, Ranges>,
+    pub groups: BTreeMap<String, Group>,
 }
 
 #[cfg(test)]
@@ -92,6 +117,28 @@ mod tests {
         assert_eq!(sd.kind, ProviderKind::Cloudflare);
         Ok(())
     }
+    #[test]
+    fn missing_tags_default_to_empty() {
+        assert!(parse().tags.is_empty());
+    }
+
+    #[test]
+    fn parses_group_tags() -> Result<(), Box<dyn std::error::Error>> {
+        let g: Group =
+            serde_json::from_str(r#"{"v4": ["10.0.0.0/8"], "v6": [], "tags": ["private"]}"#)?;
+        assert_eq!(g.tags.len(), 1);
+        assert_eq!(g.ranges.v4.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn tag_rules() {
+        assert!(Tag::try_new("link-local".to_string()).is_ok());
+        assert!(Tag::try_new(String::new()).is_err());
+        assert!(Tag::try_new("Cdn".to_string()).is_err());
+        assert!(Tag::try_new("a b".to_string()).is_err());
+    }
+
     #[test]
     fn parses_updated() -> Result<(), Box<dyn std::error::Error>> {
         let sd = parse();

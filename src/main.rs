@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -34,6 +34,10 @@ struct Selection {
     /// Directory holding the `<provider>.json` snapshots
     #[arg(long, default_value = "data")]
     data_dir: PathBuf,
+    /// Accept that groups disappear. Consumers that reference a removed group
+    /// by name will fail to evaluate, so this is refused by default.
+    #[arg(long)]
+    allow_group_removal: bool,
 }
 
 #[tokio::main]
@@ -52,14 +56,20 @@ async fn main() -> ExitCode {
 
     match cli.command {
         Commands::Test { provider } => match fetch_ranges(provider.upstream(), &client).await {
-            Ok(r) => {
-                println!(
-                    "{provider:?}: {} v4, {} v6 (first: {:?}, {:?})",
-                    r.v4.len(),
-                    r.v6.len(),
-                    r.v4.first(),
-                    r.v6.first()
-                );
+            Ok(groups) => {
+                for (name, g) in &groups {
+                    let name = if name.is_empty() { "(ungrouped)" } else { name };
+                    let r = &g.ranges;
+                    println!(
+                        "{provider:?} {name}: {} v4, {} v6 (first: {:?}, {:?}) tags {:?} {:?}",
+                        r.v4.len(),
+                        r.v6.len(),
+                        r.v4.first(),
+                        r.v6.first(),
+                        g.tags,
+                        g.names
+                    );
+                }
                 ExitCode::SUCCESS
             }
             Err(e) => {
@@ -82,7 +92,7 @@ async fn run(client: &reqwest::Client, sel: &Selection, write: bool) -> ExitCode
     let mut differs = false;
 
     for &kind in &sel.providers {
-        match process(client, &sel.data_dir, kind, now, write).await {
+        match process(client, sel, kind, now, write).await {
             Ok(Status::Unchanged) => {}
             Ok(_) => differs = true,
             Err(e) => {
@@ -103,11 +113,12 @@ async fn run(client: &reqwest::Client, sel: &Selection, write: bool) -> ExitCode
 
 async fn process(
     client: &reqwest::Client,
-    dir: &Path,
+    sel: &Selection,
     kind: ProviderKind,
     now: Timestamp,
     write: bool,
 ) -> Result<Status, Box<dyn std::error::Error>> {
+    let dir = sel.data_dir.as_path();
     let fetched = fetch_ranges(kind.upstream(), client).await?;
     let new = snapshot::build(kind, fetched, now)?;
     let stored = snapshot::load(dir, kind)?;
@@ -124,7 +135,25 @@ async fn process(
             println!("{kind:?}: changed");
             print_diff('+', added);
             print_diff('-', removed);
+            if let Some(old) = &stored {
+                for g in new.groups.keys().filter(|g| !old.groups.contains_key(*g)) {
+                    println!("  + group {g}");
+                }
+            }
         }
+    }
+
+    let gone = snapshot::removed_groups(stored.as_ref(), &new);
+    for g in &gone {
+        println!("  - group {g}");
+    }
+    if !gone.is_empty() && !sel.allow_group_removal {
+        return Err(format!(
+            "groups would be removed ({}); consumers referencing them will break. \
+             Rerun with --allow-group-removal to accept",
+            gone.join(", ")
+        )
+        .into());
     }
 
     if write && status != Status::Unchanged {

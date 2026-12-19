@@ -5,7 +5,11 @@
     "https://www.cloudflare.com/ips-v6"
   ],
   "terms": "Published by Cloudflare for allowlisting: https://www.cloudflare.com/ips/",
-  "updated": "2026-12-14T20:49:03Z",
+  "updated": "2026-12-19T12:38:17Z",
+  "tags": [
+    "cdn",
+    "proxy"
+  ],
   "v4": [
     "103.21.244.0/22",
     "103.22.200.0/22",

@@ -1,0 +1,7 @@
+# Built-in part of the `special` provider: blocks that the IANA special-purpose
+# registries (fetched as CSV) do not list. Format: `[group] comment`, then one
+# CIDR per line. Tags per group live in `Special::group_tags` (src/upstream.rs).
+
+[multicast] Multicast (IANA multicast address space registries)
+224.0.0.0/4
+ff00::/8

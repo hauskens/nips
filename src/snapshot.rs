@@ -10,7 +10,10 @@ use clap::ValueEnum;
 use jiff::Timestamp;
 use url::Url;
 
-use crate::model::{Provider, ProviderKind, Ranges, Source, SourceError, Terms, TermsError};
+use crate::model::{
+    Group, Provider, ProviderKind, Ranges, Source, SourceError, Tag, TagError, Terms, TermsError,
+};
+use crate::parse::Grouped;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SnapshotError {
@@ -23,6 +26,8 @@ pub enum SnapshotError {
     Source(#[from] SourceError),
     #[error("bad terms: {0}")]
     Terms(#[from] TermsError),
+    #[error("bad tag {tag:?}: {source}")]
+    Tag { tag: String, source: TagError },
     #[error("{path}: {source}")]
     Io { path: PathBuf, source: io::Error },
     #[error("{path}: stored snapshot is not valid ({source}); fix or delete it")]
@@ -53,25 +58,71 @@ pub fn normalize(ranges: Ranges) -> Ranges {
     }
 }
 
-/// Build a snapshot for `kind` from freshly fetched ranges.
+fn tags<'a>(names: impl IntoIterator<Item = &'a str>) -> Result<BTreeSet<Tag>, SnapshotError> {
+    names
+        .into_iter()
+        .map(|tag| {
+            Tag::try_new(tag.to_string()).map_err(|source| SnapshotError::Tag {
+                tag: tag.to_string(),
+                source,
+            })
+        })
+        .collect()
+}
+
+/// Build a snapshot for `kind` from freshly fetched ranges. The top-level
+/// ranges are the union of everything; named groups are kept as groups, with
+/// the tags found in the data plus the provider's own, and the data's names
+/// as `comment`.
 pub fn build(
     kind: ProviderKind,
-    ranges: Ranges,
+    fetched: Grouped,
     now: Timestamp,
 ) -> Result<Provider, SnapshotError> {
     let upstream = kind.upstream();
     let urls = upstream
-        .urls()
+        .sources()
         .iter()
-        .map(|&url| Url::parse(url).map_err(|source| SnapshotError::Url { url, source }))
+        .map(|src| {
+            let url = src.url();
+            Url::parse(url).map_err(|source| SnapshotError::Url { url, source })
+        })
         .collect::<Result<Vec<_>, _>>()?;
+
+    let mut union = Ranges::default();
+    let mut groups = BTreeMap::new();
+    for (name, parsed) in fetched {
+        union.v4.extend(&parsed.ranges.v4);
+        union.v6.extend(&parsed.ranges.v6);
+        if !name.is_empty() {
+            let tags = tags(
+                parsed
+                    .tags
+                    .iter()
+                    .map(String::as_str)
+                    .chain(upstream.group_tags(&name).iter().copied()),
+            )?;
+            let comment = (!parsed.names.is_empty())
+                .then(|| parsed.names.into_iter().collect::<Vec<_>>().join("; "));
+            groups.insert(
+                name,
+                Group {
+                    ranges: normalize(parsed.ranges),
+                    tags,
+                    comment,
+                },
+            );
+        }
+    }
+
     Ok(Provider {
         kind,
         source: Source::try_new(urls)?,
         terms: Terms::try_new(upstream.terms().to_string())?,
         updated: now,
-        ranges: normalize(ranges),
-        groups: BTreeMap::new(),
+        tags: tags(upstream.tags().iter().copied())?,
+        ranges: normalize(union),
+        groups,
     })
 }
 
@@ -113,6 +164,19 @@ pub fn compare(stored: Option<&Provider>, new: &Provider) -> Status {
     }
 }
 
+/// Groups in the stored snapshot that the new one no longer has. Consumers
+/// reference groups by name (`"special.rfc1918"`), so losing one breaks
+/// their evaluation; the CLI refuses unless told otherwise.
+pub fn removed_groups(stored: Option<&Provider>, new: &Provider) -> Vec<String> {
+    stored.map_or_else(Vec::new, |old| {
+        old.groups
+            .keys()
+            .filter(|g| !new.groups.contains_key(*g))
+            .cloned()
+            .collect()
+    })
+}
+
 /// Prefixes in `a` that are not in `b`.
 fn difference(a: &Ranges, b: &Ranges) -> Ranges {
     Ranges {
@@ -146,6 +210,7 @@ pub fn write(dir: &Path, provider: &Provider) -> Result<PathBuf, SnapshotError> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parse::Parsed;
 
     fn ranges(v4: &[&str], v6: &[&str]) -> Ranges {
         Ranges {
@@ -155,7 +220,96 @@ mod tests {
     }
 
     fn cloudflare(r: Ranges, now: &str) -> Provider {
-        build(ProviderKind::Cloudflare, r, now.parse().unwrap()).unwrap()
+        build(
+            ProviderKind::Cloudflare,
+            Grouped::from([(String::new(), Parsed::from_ranges(r))]),
+            now.parse().unwrap(),
+        )
+        .unwrap()
+    }
+
+    fn tag_names(t: &BTreeSet<Tag>) -> Vec<&str> {
+        t.iter().map(|t| t.as_ref()).collect()
+    }
+
+    #[test]
+    fn build_unions_groups_and_merges_tags_and_comment() {
+        let rfc1918 = Parsed {
+            ranges: ranges(&["10.0.0.0/8"], &[]),
+            tags: BTreeSet::from(["rfc1918".to_string()]),
+            names: BTreeSet::from(["Private-Use".to_string(), "Also".to_string()]),
+        };
+        let fetched = Grouped::from([
+            ("rfc1918".to_string(), rfc1918),
+            (
+                "ula".to_string(),
+                Parsed::from_ranges(ranges(&[], &["fc00::/7"])),
+            ),
+        ]);
+        let p = build(ProviderKind::Special, fetched, DAY1.parse().unwrap()).unwrap();
+        assert_eq!(p.ranges, ranges(&["10.0.0.0/8"], &["fc00::/7"]));
+        assert_eq!(p.groups.len(), 2);
+        // Tags from the data plus Special's curated ones.
+        assert_eq!(tag_names(&p.groups["rfc1918"].tags), ["private", "rfc1918"]);
+        assert_eq!(
+            p.groups["rfc1918"].comment.as_deref(),
+            Some("Also; Private-Use")
+        );
+        assert_eq!(p.groups["ula"].comment, None);
+    }
+
+    #[test]
+    fn removed_groups_are_reported() {
+        let one = |g: &str| {
+            build(
+                ProviderKind::Special,
+                Grouped::from([(
+                    g.to_string(),
+                    Parsed::from_ranges(ranges(&["10.0.0.0/8"], &[])),
+                )]),
+                DAY1.parse().unwrap(),
+            )
+            .unwrap()
+        };
+        assert_eq!(removed_groups(None, &one("a")), Vec::<String>::new());
+        assert_eq!(
+            removed_groups(Some(&one("a")), &one("a")),
+            Vec::<String>::new()
+        );
+        assert_eq!(removed_groups(Some(&one("a")), &one("b")), ["a"]);
+    }
+
+    #[test]
+    fn comment_is_omitted_from_json_when_absent() {
+        let p = cloudflare(ranges(&["10.0.0.0/8"], &[]), DAY1);
+        let mut with_group = p.clone();
+        with_group.groups.insert("g".into(), Group::default());
+        assert!(!to_json(&with_group).contains("comment"));
+    }
+
+    #[test]
+    fn provider_tags_are_set() {
+        let p = cloudflare(ranges(&["10.0.0.0/8"], &[]), DAY1);
+        assert_eq!(
+            p.tags.iter().map(|t| t.as_ref()).collect::<Vec<&str>>(),
+            ["cdn", "proxy"]
+        );
+    }
+
+    #[test]
+    fn tag_change_is_a_change() {
+        let old = cloudflare(ranges(&["10.0.0.0/8"], &[]), DAY1);
+        let new = Provider {
+            tags: BTreeSet::new(),
+            ..old.clone()
+        };
+        assert_eq!(
+            compare(Some(&old), &new),
+            Status::Changed {
+                added: Ranges::default(),
+                removed: Ranges::default()
+            }
+        );
     }
 
     const DAY1: &str = "2026-12-14T00:00:00Z";

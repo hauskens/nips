@@ -1,0 +1,519 @@
+{
+  "kind": "special",
+  "source": [
+    "https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry-1.csv",
+    "https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry-1.csv",
+    "https://www.iana.org/assignments/multicast-addresses/"
+  ],
+  "terms": "IANA Special-Purpose Address Registries; IANA licensing terms: https://www.iana.org/help/licensing-terms",
+  "updated": "2026-12-19T13:01:58Z",
+  "tags": [],
+  "v4": [
+    "0.0.0.0/8",
+    "0.0.0.0/32",
+    "10.0.0.0/8",
+    "100.64.0.0/10",
+    "127.0.0.0/8",
+    "169.254.0.0/16",
+    "172.16.0.0/12",
+    "192.0.0.0/24",
+    "192.0.0.0/29",
+    "192.0.0.8/32",
+    "192.0.0.9/32",
+    "192.0.0.10/32",
+    "192.0.0.170/32",
+    "192.0.0.171/32",
+    "192.0.2.0/24",
+    "192.31.196.0/24",
+    "192.52.193.0/24",
+    "192.88.99.2/32",
+    "192.168.0.0/16",
+    "192.175.48.0/24",
+    "198.18.0.0/15",
+    "198.51.100.0/24",
+    "203.0.113.0/24",
+    "224.0.0.0/4",
+    "240.0.0.0/4",
+    "255.255.255.255/32"
+  ],
+  "v6": [
+    "::/128",
+    "::1/128",
+    "::ffff:0.0.0.0/96",
+    "64:ff9b::/96",
+    "64:ff9b:1::/48",
+    "100::/64",
+    "100:0:0:1::/64",
+    "2001::/23",
+    "2001::/32",
+    "2001:1::1/128",
+    "2001:1::2/128",
+    "2001:1::3/128",
+    "2001:2::/48",
+    "2001:3::/32",
+    "2001:4:112::/48",
+    "2001:20::/28",
+    "2001:30::/28",
+    "2001:db8::/32",
+    "2002::/16",
+    "2620:4f:8000::/48",
+    "3fff::/20",
+    "5f00::/16",
+    "fc00::/7",
+    "fe80::/10",
+    "ff00::/8"
+  ],
+  "groups": {
+    "6a44-relay-anycast-address": {
+      "v4": [
+        "192.88.99.2/32"
+      ],
+      "v6": [],
+      "tags": [
+        "rfc6751"
+      ],
+      "comment": "6a44-relay anycast address"
+    },
+    "6to4": {
+      "v4": [],
+      "v6": [
+        "2002::/16"
+      ],
+      "tags": [
+        "rfc3056"
+      ],
+      "comment": "6to4"
+    },
+    "amt": {
+      "v4": [
+        "192.52.193.0/24"
+      ],
+      "v6": [
+        "2001:3::/32"
+      ],
+      "tags": [
+        "rfc7450"
+      ],
+      "comment": "AMT"
+    },
+    "as112-v4": {
+      "v4": [
+        "192.31.196.0/24"
+      ],
+      "v6": [],
+      "tags": [
+        "rfc7535"
+      ],
+      "comment": "AS112-v4"
+    },
+    "as112-v6": {
+      "v4": [],
+      "v6": [
+        "2001:4:112::/48"
+      ],
+      "tags": [
+        "rfc7535"
+      ],
+      "comment": "AS112-v6"
+    },
+    "benchmarking": {
+      "v4": [
+        "198.18.0.0/15"
+      ],
+      "v6": [
+        "2001:2::/48"
+      ],
+      "tags": [
+        "rfc2544",
+        "rfc5180"
+      ],
+      "comment": "Benchmarking"
+    },
+    "cgnat": {
+      "v4": [
+        "100.64.0.0/10"
+      ],
+      "v6": [],
+      "tags": [
+        "cgnat",
+        "rfc6598"
+      ],
+      "comment": "Shared Address Space"
+    },
+    "direct-delegation-as112-service": {
+      "v4": [
+        "192.175.48.0/24"
+      ],
+      "v6": [
+        "2620:4f:8000::/48"
+      ],
+      "tags": [
+        "rfc7534"
+      ],
+      "comment": "Direct Delegation AS112 Service"
+    },
+    "discard-only-address-block": {
+      "v4": [],
+      "v6": [
+        "100::/64"
+      ],
+      "tags": [
+        "rfc6666"
+      ],
+      "comment": "Discard-Only Address Block"
+    },
+    "dns-sd-service-registration-protocol-anycast": {
+      "v4": [],
+      "v6": [
+        "2001:1::3/128"
+      ],
+      "tags": [
+        "rfc9665"
+      ],
+      "comment": "DNS-SD Service Registration Protocol Anycast"
+    },
+    "documentation": {
+      "v4": [
+        "192.0.2.0/24",
+        "198.51.100.0/24",
+        "203.0.113.0/24"
+      ],
+      "v6": [
+        "2001:db8::/32",
+        "3fff::/20"
+      ],
+      "tags": [
+        "documentation",
+        "rfc3849",
+        "rfc5737",
+        "rfc9637"
+      ],
+      "comment": "Documentation; Documentation (TEST-NET-1); Documentation (TEST-NET-2); Documentation (TEST-NET-3)"
+    },
+    "drone-remote-id-protocol-entity-tags-dets-prefix": {
+      "v4": [],
+      "v6": [
+        "2001:30::/28"
+      ],
+      "tags": [
+        "rfc9374"
+      ],
+      "comment": "Drone Remote ID Protocol Entity Tags (DETs) Prefix"
+    },
+    "dummy-ipv6-prefix": {
+      "v4": [],
+      "v6": [
+        "100:0:0:1::/64"
+      ],
+      "tags": [
+        "rfc9780"
+      ],
+      "comment": "Dummy IPv6 Prefix"
+    },
+    "ietf-protocol-assignments": {
+      "v4": [
+        "192.0.0.0/24"
+      ],
+      "v6": [
+        "2001::/23"
+      ],
+      "tags": [
+        "rfc2928",
+        "rfc6890"
+      ],
+      "comment": "IETF Protocol Assignments"
+    },
+    "ipv4-dummy-address": {
+      "v4": [
+        "192.0.0.8/32"
+      ],
+      "v6": [],
+      "tags": [
+        "rfc7600"
+      ],
+      "comment": "IPv4 dummy address"
+    },
+    "ipv4-ipv6-translat": {
+      "v4": [],
+      "v6": [
+        "64:ff9b::/96",
+        "64:ff9b:1::/48"
+      ],
+      "tags": [
+        "rfc6052",
+        "rfc8215"
+      ],
+      "comment": "IPv4-IPv6 Translat."
+    },
+    "ipv4-mapped-address": {
+      "v4": [],
+      "v6": [
+        "::ffff:0.0.0.0/96"
+      ],
+      "tags": [
+        "rfc4291"
+      ],
+      "comment": "IPv4-mapped Address"
+    },
+    "ipv4-service-continuity-prefix": {
+      "v4": [
+        "192.0.0.0/29"
+      ],
+      "v6": [],
+      "tags": [
+        "rfc7335"
+      ],
+      "comment": "IPv4 Service Continuity Prefix"
+    },
+    "limited-broadcast": {
+      "v4": [
+        "255.255.255.255/32"
+      ],
+      "v6": [],
+      "tags": [
+        "rfc8190",
+        "rfc919"
+      ],
+      "comment": "Limited Broadcast"
+    },
+    "link-local": {
+      "v4": [
+        "169.254.0.0/16"
+      ],
+      "v6": [
+        "fe80::/10"
+      ],
+      "tags": [
+        "link-local",
+        "rfc3927",
+        "rfc4291"
+      ],
+      "comment": "Link Local; Link-Local Unicast"
+    },
+    "loopback": {
+      "v4": [
+        "127.0.0.0/8"
+      ],
+      "v6": [
+        "::1/128"
+      ],
+      "tags": [
+        "loopback",
+        "rfc1122",
+        "rfc4291"
+      ],
+      "comment": "Loopback; Loopback Address"
+    },
+    "multicast": {
+      "v4": [
+        "224.0.0.0/4"
+      ],
+      "v6": [
+        "ff00::/8"
+      ],
+      "tags": [
+        "multicast",
+        "rfc4291",
+        "rfc5771"
+      ],
+      "comment": "Multicast (IANA multicast address space registries)"
+    },
+    "nat64-dns64-discovery": {
+      "v4": [
+        "192.0.0.170/32",
+        "192.0.0.171/32"
+      ],
+      "v6": [],
+      "tags": [
+        "rfc7050",
+        "rfc8880"
+      ],
+      "comment": "NAT64/DNS64 Discovery"
+    },
+    "non-global": {
+      "v4": [
+        "0.0.0.0/8",
+        "0.0.0.0/32",
+        "10.0.0.0/8",
+        "100.64.0.0/10",
+        "127.0.0.0/8",
+        "169.254.0.0/16",
+        "172.16.0.0/12",
+        "192.0.0.0/24",
+        "192.0.0.0/29",
+        "192.0.0.8/32",
+        "192.0.0.170/32",
+        "192.0.0.171/32",
+        "192.0.2.0/24",
+        "192.88.99.2/32",
+        "192.168.0.0/16",
+        "198.18.0.0/15",
+        "198.51.100.0/24",
+        "203.0.113.0/24",
+        "240.0.0.0/4",
+        "255.255.255.255/32"
+      ],
+      "v6": [
+        "::/128",
+        "::1/128",
+        "::ffff:0.0.0.0/96",
+        "64:ff9b:1::/48",
+        "100::/64",
+        "100:0:0:1::/64",
+        "2001::/23",
+        "2001:2::/48",
+        "2001:db8::/32",
+        "3fff::/20",
+        "5f00::/16",
+        "fc00::/7",
+        "fe80::/10"
+      ],
+      "tags": [
+        "non-global"
+      ],
+      "comment": "IANA special-purpose blocks that are not globally reachable"
+    },
+    "orchidv2": {
+      "v4": [],
+      "v6": [
+        "2001:20::/28"
+      ],
+      "tags": [
+        "rfc7343"
+      ],
+      "comment": "ORCHIDv2"
+    },
+    "port-control-protocol-anycast": {
+      "v4": [
+        "192.0.0.9/32"
+      ],
+      "v6": [
+        "2001:1::1/128"
+      ],
+      "tags": [
+        "rfc7723"
+      ],
+      "comment": "Port Control Protocol Anycast"
+    },
+    "reserved": {
+      "v4": [
+        "240.0.0.0/4"
+      ],
+      "v6": [],
+      "tags": [
+        "rfc1112"
+      ],
+      "comment": "Reserved"
+    },
+    "reserved-by-protocol": {
+      "v4": [
+        "0.0.0.0/8",
+        "0.0.0.0/32",
+        "127.0.0.0/8",
+        "169.254.0.0/16",
+        "192.0.0.170/32",
+        "192.0.0.171/32",
+        "240.0.0.0/4",
+        "255.255.255.255/32"
+      ],
+      "v6": [
+        "::/128",
+        "::1/128",
+        "::ffff:0.0.0.0/96",
+        "fe80::/10"
+      ],
+      "tags": [
+        "reserved-by-protocol"
+      ],
+      "comment": "IANA special-purpose blocks reserved by protocol"
+    },
+    "rfc1918": {
+      "v4": [
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16"
+      ],
+      "v6": [],
+      "tags": [
+        "private",
+        "rfc1918"
+      ],
+      "comment": "Private-Use"
+    },
+    "segment-routing-srv6-sids": {
+      "v4": [],
+      "v6": [
+        "5f00::/16"
+      ],
+      "tags": [
+        "rfc9602"
+      ],
+      "comment": "Segment Routing (SRv6) SIDs"
+    },
+    "teredo": {
+      "v4": [],
+      "v6": [
+        "2001::/32"
+      ],
+      "tags": [
+        "rfc4380",
+        "rfc8190"
+      ],
+      "comment": "TEREDO"
+    },
+    "this-host-on-this-network": {
+      "v4": [
+        "0.0.0.0/32"
+      ],
+      "v6": [],
+      "tags": [
+        "rfc1122"
+      ],
+      "comment": "This host on this network"
+    },
+    "this-network": {
+      "v4": [
+        "0.0.0.0/8"
+      ],
+      "v6": [],
+      "tags": [
+        "rfc791"
+      ],
+      "comment": "This network"
+    },
+    "traversal-using-relays-around-nat-anycast": {
+      "v4": [
+        "192.0.0.10/32"
+      ],
+      "v6": [
+        "2001:1::2/128"
+      ],
+      "tags": [
+        "rfc8155"
+      ],
+      "comment": "Traversal Using Relays around NAT Anycast"
+    },
+    "ula": {
+      "v4": [],
+      "v6": [
+        "fc00::/7"
+      ],
+      "tags": [
+        "private",
+        "rfc4193",
+        "rfc8190"
+      ],
+      "comment": "Unique-Local"
+    },
+    "unspecified-address": {
+      "v4": [],
+      "v6": [
+        "::/128"
+      ],
+      "tags": [
+        "rfc4291"
+      ],
+      "comment": "Unspecified Address"
+    }
+  }
+}
