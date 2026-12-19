@@ -18,11 +18,10 @@
 
   packages = with pkgs; [
     just
-    # Poking at the upstream sources by hand, and saving test fixtures:
-    #   curl -s https://api.github.com/meta | jq 'keys'
     curl
     jq
     cargo-nextest
+    cargo-release
   ];
 
   git-hooks.hooks = {
