@@ -1,6 +1,6 @@
-# Regenerates data/ from upstream, one job and one pull request per provider.
-# A PR is only opened (or updated) when the new snapshot passes the flake checks
-# (all but the `vm` NixOS test, which needs KVM).
+# Regenerates data/ from upstream and opens one pull request per provider whose
+# snapshot changed and passed the flake checks (all but the `vm` NixOS test,
+# which needs KVM). One job, so `nips` is built once; see .github/update-data.sh.
 name: update data
 
 on:
@@ -16,79 +16,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  providers:
-    runs-on: ubuntu-latest
-    outputs:
-      list: ${{ steps.list.outputs.list }}
-    steps:
-      - uses: actions/checkout@v7
-      # Every provider has a data/<kind>.json snapshot named after its CLI value.
-      - id: list
-        run: |
-          list=$(find data -maxdepth 1 -name '*.json' -printf '%f\n' \
-            | sed 's/\.json$//' | sort | jq -R . | jq -sc .)
-          echo "list=$list" >> "$GITHUB_OUTPUT"
-
   update:
-    needs: providers
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        provider: ${{ fromJSON(needs.providers.outputs.list) }}
     permissions:
       contents: write
       pull-requests: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
 
       - uses: cachix/install-nix-action@v32
 
-      - name: Regenerate snapshot
-        id: generate
-        run: |
-          nix run .#nips -- generate ${{ matrix.provider }} | tee "$RUNNER_TEMP/generate.txt"
-          if git diff --quiet -- data/; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
+      - name: Build nips
+        run: nix build .#nips --out-link "$RUNNER_TEMP/nips"
 
-      # `nix flake check --no-build` evaluates everything, then every check but
-      # `vm` is built. New checks are picked up automatically.
-      - name: Flake checks (without vm)
-        if: steps.generate.outputs.changed == 'true'
+      - name: Update providers
+        env:
+          NIPS: ${{ runner.temp }}/nips/bin/nips
+          BASE: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          nix flake check --no-build -L
-          system=$(nix eval --raw --impure --expr builtins.currentSystem)
-          nix eval --json ".#checks.$system" \
-              --apply 'c: builtins.filter (n: n != "vm") (builtins.attrNames c)' \
-            | jq -r '.[]' \
-            | sed "s|^|.#checks.$system.|" \
-            | xargs nix build -L --no-link
-
-      - name: Pull request body
-        if: steps.generate.outputs.changed == 'true'
-        run: |
-          {
-            echo "Automated update of \`data/${{ matrix.provider }}.json\` from upstream."
-            echo
-            echo "Flake checks passed on this snapshot (except \`vm\`, which needs KVM)."
-            echo
-            echo '```'
-            head -c 60000 "$RUNNER_TEMP/generate.txt"
-            echo '```'
-          } > "$RUNNER_TEMP/body.md"
-
-      # One branch per provider: an open PR is updated in place instead of a
-      # new one being opened on every run.
-      - name: Open or update pull request
-        if: steps.generate.outputs.changed == 'true'
-        uses: peter-evans/create-pull-request@v8
-        with:
-          branch: update/${{ matrix.provider }}
-          delete-branch: true
-          add-paths: data/${{ matrix.provider }}.json
-          commit-message: "data: update ${{ matrix.provider }}"
-          title: "data: update ${{ matrix.provider }}"
-          body-path: ${{ runner.temp }}/body.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          .github/update-data.sh

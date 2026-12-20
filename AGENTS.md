@@ -92,11 +92,13 @@ Guards, shared by both:
   (`snapshot::size_jump`, `MAX_SHRINK`/`MAX_GROWTH`) is refused, as it usually
   means a truncated or broken upstream; `--allow-large-change` accepts it.
 
-CI: `.github/workflows/update-data.yml` runs daily (and on demand), one matrix
-job per `data/*.json`. Each runs `nips generate <kind>`; if the snapshot
-changed, it runs `nix flake check --no-build` plus every check except `vm` (no
-KVM needed), then opens or updates the PR on branch `update/<kind>`. A guard
-refusal fails that job, so it needs a manual run with the `--allow-*` flag.
+CI: `.github/workflows/update-data.yml` runs daily (and on demand) in a single
+job, so `nips` is built once (hosted runners share no Nix store between jobs).
+`.github/update-data.sh` loops over `data/*.json`: `nips generate <kind>`, and
+if the snapshot changed, `nix flake check --no-build` plus every check except
+`vm` (no KVM needed), then opens or updates the PR on branch `update/<kind>`.
+A failing provider doesn't stop the others but fails the run; a guard refusal
+needs a manual run with the `--allow-*` flag.
 
 Diffs over 100 prefixes are printed as counts. `snapshot::difference` uses sets:
 snapshots hold tens of thousands of prefixes.
