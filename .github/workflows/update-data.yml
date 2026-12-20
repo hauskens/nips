@@ -40,9 +40,9 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@v32
 
       - name: Regenerate snapshot
         id: generate
@@ -84,7 +84,7 @@ jobs:
       # new one being opened on every run.
       - name: Open or update pull request
         if: steps.generate.outputs.changed == 'true'
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           branch: update/${{ matrix.provider }}
           delete-branch: true
