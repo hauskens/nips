@@ -1,14 +1,12 @@
 # nips
 
-Published IP ranges (Cloudflare, special-purpose ranges, …) as plain Nix data,
-plus renderers for firewalls and reverse proxies. A Rust CLI keeps `data/`
-up to date; consumers never fetch anything themselves.
+Nixified IPs is a nix flake with published IP ranges for different providers that can be used in a variety of network related configurations.
+A Rust CLI keeps `data/` up to date by fetching and parsing the ips from the different sources.
+The intention is to have CI update these with the CLI
 
 ```nix
 inputs.nips.url = "github:hauskens/nips";
 ```
-
-Everything below lives at the top level of the flake (no `system`, no nixpkgs needed).
 
 ## Data
 
