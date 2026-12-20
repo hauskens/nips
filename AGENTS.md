@@ -28,17 +28,9 @@ Implementation details, the data pipeline, checks and rationale go here.
 
 ## Adding a provider
 
-1. Add a `ProviderKind` variant; the match in `ProviderKind::upstream` won't
-   compile until it has an arm.
-2. Implement `Upstream` for a new type: sources with a `Format`, terms (state
-   the licence honestly, including "no explicit license"), tags.
-3. New format? Add a `Format` variant and a module like `iana.rs`/`geofeed.rs`,
-   with a fixture from the real upstream.
-4. `nips generate <kind>`, then `git add` the new `data/` file: Nix only sees
-   tracked files, so a missing-file error from `nix build`/`flake check`
-   usually means it isn't added yet.
-5. Add a `nix/tests.nix` case. Use Norway (`NO`, `no`, `country-no`) when an
-   example country is needed.
+See [`docs/adding-a-provider.md`](docs/adding-a-provider.md): finding the
+source, checking its licensing, designing names and tags, implementing,
+generating the data, and the PR checklist.
 
 ## Data sources
 
@@ -84,6 +76,13 @@ nips check      # fetch and compare, write nothing (exit 1 if something differs)
 nips generate   # write new/changed snapshots; unchanged ones are left alone
 ```
 
+In the devenv shell the same run as tasks, building the CLI first:
+
+```sh
+devenv tasks run --show-output nips:check
+devenv tasks run --show-output nips:generate --input args="cloudflare --allow-large-change"
+```
+
 Guards, shared by both:
 
 - a group disappearing is refused, because consumers reference groups by name;
@@ -95,10 +94,19 @@ Guards, shared by both:
 CI: `.github/workflows/update-data.yml` runs daily (and on demand) in a single
 job, so `nips` is built once (hosted runners share no Nix store between jobs).
 `.github/update-data.sh` loops over `data/*.json`: `nips generate <kind>`, and
-if the snapshot changed, `nix flake check --no-build` plus every check except
-`vm` (no KVM needed), then opens or updates the PR on branch `update/<kind>`.
-A failing provider doesn't stop the others but fails the run; a guard refusal
-needs a manual run with the `--allow-*` flag.
+if the snapshot changed, `nix flake check` (every check, `vm` included: hosted
+x64 runners have KVM, which `cachix/install-nix-action` enables), then opens or
+updates the PR on branch `update/<kind>`. A failing provider doesn't stop the
+others but fails the run; a guard refusal needs a manual run with the
+`--allow-*` flag.
+
+`.github/workflows/check.yml` runs on every pull request, on pushes to `main`
+and on demand: `devenv test`, which builds the devenv shell, runs every git hook
+from `devenv.nix` on all files (formatters, linters, `nix flake check` with `vm`)
+and then `enterTest` (`cargo test`).
+PRs opened with `GITHUB_TOKEN` trigger no `pull_request` workflows, so
+`update-data.sh` dispatches `check.yml` on the update branch after pushing;
+its status lands on the PR's commit, so it can be a required check.
 
 Diffs over 100 prefixes are printed as counts. `snapshot::difference` uses sets:
 snapshots hold tens of thousands of prefixes.

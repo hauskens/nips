@@ -1,0 +1,39 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v32
+
+      - uses: cachix/cachix-action@v16
+        with:
+          name: devenv
+
+      - name: Nix store cache
+        uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nips-check-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock', 'devenv.nix', 'devenv.yaml', 'devenv.lock', 'Cargo.toml', 'Cargo.lock', 'src/**', 'tests/**') }}
+          restore-prefixes-first-match: nips-check-${{ runner.os }}-
+          gc-max-store-size-linux: 1G
+
+      - name: Install devenv
+        run: nix profile add nixpkgs#devenv
+
+      - name: Hooks and tests
+        run: devenv test

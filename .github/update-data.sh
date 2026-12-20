@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Regenerate each provider's snapshot and open or update one pull request per
-# provider whose data changed and passed the flake checks (all but `vm`).
+# provider whose data changed and passed the flake checks, the `vm` NixOS
+# test included (hosted runners have KVM).
 # One provider failing never stops the others; the script exits 1 at the end
 # if any did. Run by .github/workflows/update-data.yml.
 #
@@ -10,20 +11,10 @@ set -uo pipefail
 
 : "${NIPS:?}" "${BASE:?}"
 
-system=$(nix eval --raw --impure --expr builtins.currentSystem)
 base_sha=$(git rev-parse HEAD)
 body=$(mktemp)
 log=$(mktemp)
 failed=()
-
-# Every check but `vm`, which needs KVM. New checks are picked up automatically.
-checks() {
-	nix flake check --no-build -L || return
-	nix eval --json ".#checks.$system" \
-		--apply 'c: builtins.filter (n: n != "vm") (builtins.attrNames c)' |
-		jq -r --arg s "$system" '".#checks.\($s).\(.[])"' |
-		xargs nix build -L --no-link
-}
 
 update() {
 	local p=$1 branch="update/$1" file="data/$1.json"
@@ -44,13 +35,12 @@ update() {
 
 	# Nix only sees tracked files: stage the snapshot before checking it.
 	git add -- "$file"
-	checks || return
+	nix flake check -L || return
 
 	{
 		echo "Automated update of \`$file\` from upstream."
 		echo
-		# shellcheck disable=SC2016 # literal backticks: Markdown code
-		echo 'Flake checks passed on this snapshot (except `vm`, which needs KVM).'
+		echo 'Flake checks passed on this snapshot.'
 		echo
 		echo '```'
 		head -c 60000 "$log"
@@ -67,7 +57,11 @@ update() {
 	else
 		gh pr create --base "$BASE" --head "$branch" \
 			--title "data: update $p" --body-file "$body"
-	fi
+	fi || return
+
+	# PRs opened with GITHUB_TOKEN trigger no pull_request workflows, but a
+	# dispatched run still reports its status on the PR's commit.
+	gh workflow run check.yml --ref "$branch"
 }
 
 # Every provider has a data/<kind>.json snapshot named after its CLI value.
