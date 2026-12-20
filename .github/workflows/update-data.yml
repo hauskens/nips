@@ -21,7 +21,7 @@ jobs:
     outputs:
       list: ${{ steps.list.outputs.list }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Every provider has a data/<kind>.json snapshot named after its CLI value.
       - id: list
         run: |
