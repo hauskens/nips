@@ -1,3 +1,4 @@
+pub mod geofeed;
 pub mod iana;
 pub mod model;
 pub mod parse;

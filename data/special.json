@@ -3,10 +3,11 @@
   "source": [
     "https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry-1.csv",
     "https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry-1.csv",
-    "https://www.iana.org/assignments/multicast-addresses/"
+    "https://www.iana.org/assignments/ipv4-address-space/ipv4-address-space.csv",
+    "https://www.iana.org/assignments/ipv6-address-space/ipv6-address-space-1.csv"
   ],
-  "terms": "IANA Special-Purpose Address Registries; IANA licensing terms: https://www.iana.org/help/licensing-terms",
-  "updated": "2026-12-19T13:01:58Z",
+  "terms": "IANA Special-Purpose Address Registries and IPv4/IPv6 Address Space Registries; IANA licensing terms: https://www.iana.org/help/licensing-terms",
+  "updated": "2026-12-20T14:32:11Z",
   "tags": [],
   "v4": [
     "0.0.0.0/8",
@@ -316,7 +317,7 @@
         "rfc4291",
         "rfc5771"
       ],
-      "comment": "Multicast (IANA multicast address space registries)"
+      "comment": "Multicast"
     },
     "nat64-dns64-discovery": {
       "v4": [

@@ -1,6 +1,6 @@
-{ resolve }:
+{ resolve, limits }:
 let
-  args = { inherit resolve; };
+  args = { inherit resolve limits; };
 in
 {
   # One CIDR per line, trailing newline. `pkgs.writeText "x" (lines s)` for a file.

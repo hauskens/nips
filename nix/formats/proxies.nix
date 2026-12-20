@@ -1,5 +1,5 @@
 # Real-IP / trusted-proxy settings for reverse proxies.
-{ resolve }:
+{ resolve, ... }:
 {
   nginx = {
     # `set_real_ip_from X;` lines; set real_ip_header yourself.

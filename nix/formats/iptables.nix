@@ -1,7 +1,7 @@
 # Shell lines for networking.firewall.extraCommands / extraStopCommands.
 # NixOS runs extraCommands before its final refuse rule, so appending (-A)
 # to nixos-fw is enough.
-{ resolve }:
+{ resolve, ... }:
 let
   join = builtins.concatStringsSep;
   rules =

@@ -111,6 +111,25 @@ let
         && builtins.elem "127.0.0.0/8" p.v4;
       expected = true;
     };
+    country-tag-selects-country-group = {
+      expr =
+        (l.resolve "tag:country-no").all == nips.ranges.cloudflare-egress.groups.no.all
+        && nips.ranges.cloudflare-egress.groups.no.all != [ ];
+      expected = true;
+    };
+    country-group-comment-is-country-name = {
+      expr = nips.ranges.cloudflare-egress.groups.no.meta.comment;
+      expected = "Norway";
+    };
+    egress-is-not-a-trusted-proxy = {
+      expr =
+        builtins.elem "egress" nips.ranges.cloudflare-egress.tags
+        && !(builtins.elem "proxy" nips.ranges.cloudflare-egress.tags)
+        && !(builtins.any (c: builtins.elem c nips.presets.trusted-proxies-cloudflare.all) (
+          builtins.genList (i: builtins.elemAt nips.ranges.cloudflare-egress.v4 i) 50
+        ));
+      expected = true;
+    };
     group-comment-in-meta = {
       expr = nips.ranges.special.groups.rfc1918.meta.comment;
       expected = "Private-Use";

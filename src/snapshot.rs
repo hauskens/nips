@@ -7,6 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use clap::ValueEnum;
+use ipnet::{Ipv4Net, Ipv6Net};
 use jiff::Timestamp;
 use url::Url;
 
@@ -58,6 +59,15 @@ pub fn normalize(ranges: Ranges) -> Ranges {
     }
 }
 
+/// Merge adjacent and overlapping prefixes into the fewest covering the
+/// same addresses; sorted.
+pub fn aggregate(ranges: Ranges) -> Ranges {
+    normalize(Ranges {
+        v4: Ipv4Net::aggregate(&ranges.v4),
+        v6: Ipv6Net::aggregate(&ranges.v6),
+    })
+}
+
 fn tags<'a>(names: impl IntoIterator<Item = &'a str>) -> Result<BTreeSet<Tag>, SnapshotError> {
     names
         .into_iter()
@@ -80,11 +90,16 @@ pub fn build(
     now: Timestamp,
 ) -> Result<Provider, SnapshotError> {
     let upstream = kind.upstream();
+    let tidy = if upstream.aggregate() {
+        aggregate
+    } else {
+        normalize
+    };
     let urls = upstream
         .sources()
         .iter()
         .map(|src| {
-            let url = src.url();
+            let url = src.url;
             Url::parse(url).map_err(|source| SnapshotError::Url { url, source })
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -107,7 +122,7 @@ pub fn build(
             groups.insert(
                 name,
                 Group {
-                    ranges: normalize(parsed.ranges),
+                    ranges: tidy(parsed.ranges),
                     tags,
                     comment,
                 },
@@ -121,7 +136,7 @@ pub fn build(
         terms: Terms::try_new(upstream.terms().to_string())?,
         updated: now,
         tags: tags(upstream.tags().iter().copied())?,
-        ranges: normalize(union),
+        ranges: tidy(union),
         groups,
     })
 }
@@ -177,11 +192,29 @@ pub fn removed_groups(stored: Option<&Provider>, new: &Provider) -> Vec<String> 
     })
 }
 
+/// An update may at most halve a provider's prefix count…
+pub const MAX_SHRINK: usize = 2;
+/// …or grow it fivefold; beyond either, upstream was likely truncated or
+/// broken, and the CLI refuses unless told otherwise.
+pub const MAX_GROWTH: usize = 5;
+
+/// The stored and new prefix counts (v4 + v6, of the union) when they differ
+/// by more than `MAX_SHRINK` / `MAX_GROWTH`.
+pub fn size_jump(stored: Option<&Provider>, new: &Provider) -> Option<(usize, usize)> {
+    let count = |p: &Provider| p.ranges.v4.len() + p.ranges.v6.len();
+    let old = count(stored?);
+    let new = count(new);
+    (old > 0 && (new * MAX_SHRINK < old || new > old * MAX_GROWTH)).then_some((old, new))
+}
+
 /// Prefixes in `a` that are not in `b`.
 fn difference(a: &Ranges, b: &Ranges) -> Ranges {
+    // Sets, not Vec::contains: snapshots can hold tens of thousands of prefixes.
+    let b4: BTreeSet<_> = b.v4.iter().collect();
+    let b6: BTreeSet<_> = b.v6.iter().collect();
     Ranges {
-        v4: a.v4.iter().filter(|n| !b.v4.contains(n)).copied().collect(),
-        v6: a.v6.iter().filter(|n| !b.v6.contains(n)).copied().collect(),
+        v4: a.v4.iter().filter(|n| !b4.contains(n)).copied().collect(),
+        v6: a.v6.iter().filter(|n| !b6.contains(n)).copied().collect(),
     }
 }
 
@@ -256,6 +289,54 @@ mod tests {
             Some("Also; Private-Use")
         );
         assert_eq!(p.groups["ula"].comment, None);
+    }
+
+    #[test]
+    fn aggregating_provider_merges_prefixes_in_groups_and_union() {
+        let country = |v4: &[&str]| Parsed::from_ranges(ranges(v4, &[]));
+        let fetched = Grouped::from([
+            ("se".to_string(), country(&["10.0.0.0/25", "10.0.0.128/25"])),
+            ("no".to_string(), country(&["10.0.1.0/24"])),
+        ]);
+        let p = build(
+            ProviderKind::CloudflareEgress,
+            fetched,
+            DAY1.parse().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(p.groups["se"].ranges, ranges(&["10.0.0.0/24"], &[]));
+        assert_eq!(p.ranges, ranges(&["10.0.0.0/23"], &[]));
+    }
+
+    #[test]
+    fn non_aggregating_provider_keeps_upstream_prefixes() {
+        let p = cloudflare(ranges(&["10.0.0.0/25", "10.0.0.128/25"], &[]), DAY1);
+        assert_eq!(p.ranges.v4.len(), 2);
+    }
+
+    #[test]
+    fn size_jump_flags_large_shrink_and_growth_only() {
+        let n = |count: u32| {
+            let v4: Vec<String> = (0..count).map(|i| format!("10.0.{i}.0/24")).collect();
+            cloudflare(
+                ranges(&v4.iter().map(String::as_str).collect::<Vec<_>>(), &[]),
+                DAY1,
+            )
+        };
+        assert_eq!(size_jump(None, &n(10)), None);
+        assert_eq!(
+            size_jump(Some(&n(10)), &n(5)),
+            None,
+            "exactly halved is allowed"
+        );
+        assert_eq!(size_jump(Some(&n(10)), &n(4)), Some((10, 4)));
+        assert_eq!(
+            size_jump(Some(&n(10)), &n(50)),
+            None,
+            "exactly 5x is allowed"
+        );
+        assert_eq!(size_jump(Some(&n(10)), &n(51)), Some((10, 51)));
+        assert_eq!(size_jump(Some(&n(10)), &n(12)), None);
     }
 
     #[test]

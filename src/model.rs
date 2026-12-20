@@ -23,6 +23,9 @@ use url::Url;
 #[serde(rename_all = "kebab-case")]
 pub enum ProviderKind {
     Cloudflare,
+    /// Cloudflare's egress addresses (WARP and others), by country, from its
+    /// RFC 8805 geofeed. Not the CDN edge: never trust these as proxies.
+    CloudflareEgress,
     /// Special-purpose ranges (RFC 1918, loopback, …), built into the crate.
     Special,
 }

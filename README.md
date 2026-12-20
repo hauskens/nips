@@ -1,32 +1,58 @@
 # nips
 
-Nixified IPs is a nix flake with published IP ranges for different providers that can be used in a variety of network related configurations.
-A Rust CLI keeps `data/` up to date by fetching and parsing the ips from the different sources.
-The intention is to have CI update these with the CLI
+Nixified IPs: a Nix flake of published IP ranges for different providers, ready
+to use in firewalls, reverse proxies and other network configuration. The data
+in `data/` is kept up to date automatically from each provider's own source.
+The intention is to have this updated automatically with CI/CD.
 
-```nix
-inputs.nips.url = "github:hauskens/nips";
-```
 
-## Data
+## AI/LLM disclosure
+Most of the code in this project is generated using an LLM, and i do not claim to have fully read or understood it all.
+To give you some comfort, i will tell you a bit about me and what i have focused on when creating this project.
 
-Every range lives in `data/<provider>.json`, written by `nips generate`.
+I moslty work with devops and have some basic experience with rust, and i have used nix for ~4 years.
+When generating rust code, i have focused on:
+- following the [New Type Idiom](https://doc.rust-lang.org/rust-by-example/generics/new_types.html) to ensure we have good and strict types on the data
+- have a cli that can check the current data
+- tests in cli, and also integration tests with [Nixos VM tests](https://nix.dev/tutorials/nixos/integration-testing-using-virtual-machines.html)
+- dogfooding this project in my own nixos configuration
+- `data` folder is generated from cli, no manual edits
+- if a providers data changes drastically or groups in the provider data is removed, it should require manual intervention to ensure stability of the dataset
+- stability and trust is important
 
-`special` comes from the IANA IPv4/IPv6 Special-Purpose Address Registries
-(fetched as CSV), plus multicast from `src/special.txt`. Each registry row
-lands in a group:
 
-- well-known blocks get stable names: `rfc1918`, `ula`, `cgnat`, `loopback`,
-  `link-local`, `documentation`, `multicast`;
-- everything else gets its slugified IANA name (`benchmarking`, `as112-v4`, …),
-  so new IANA entries show up automatically, as a new group in the update PR;
-- `non-global` (Globally Reachable = False) and `reserved-by-protocol` are
-  derived from the registry's flag columns.
+## Licensing
+The code (the `nips` CLI and the Nix library) is licensed under the
+[Mozilla Public License 2.0](LICENSE). Importing the library into your own
+configuration places no obligations on that configuration; modified versions
+of nips's own files must stay under MPL-2.0 when distributed.
 
-Every group is tagged with the RFCs it cites (`rfc1918`, `rfc6598`, …), and its
-IANA name is kept as `comment` (`meta.comment` in Nix). `special` as a whole
-includes globally reachable anycast blocks (AS112, AMT, …), so select a group
+The generated data in `data/` is not covered by this licence: it belongs to
+the upstream providers and stays under their terms, recorded in each file's
+`terms` field. See [`data/NOTICE`](data/NOTICE).
+
+## Providers
+
+| Provider | What it is |
+|---|---|
+| `cloudflare` | Cloudflare's CDN edge ranges, the addresses your origin sees requests from. Tagged `cdn`, `proxy`. |
+| `cloudflare-egress` | Where Cloudflare's egress traffic (WARP and others) leaves from, grouped by country. **Not** the CDN edge: never trust it as a proxy. Tagged `egress`. |
+| `special` | IANA special-purpose blocks: private, loopback, link-local, documentation, multicast and more, as groups. |
+
+`special` as a whole includes globally reachable anycast blocks, so pick a group
 or a tag rather than using `special` itself.
+
+`cloudflare-egress` has one group per country, named by its ISO 3166-1 code
+(`no`) and tagged `country-no`. Countries come and go with the feed, so select
+them by tag (`"tag:country-no"`, empty if absent) rather than by group
+(`"cloudflare-egress.no"`, an error if absent).
+
+Each provider's `meta` gives its `source`, `terms` and when it was last `updated`.
+
+## Range sets
+
+Every provider, group, preset and selection is a **range set**:
+`{ v4; v6; all; tags; meta; }`.
 
 ```nix
 nips.ranges.cloudflare.v4             # [ "103.21.244.0/22" … ]
@@ -34,9 +60,6 @@ nips.ranges.cloudflare.all            # v4 ++ v6
 nips.ranges.special.groups.rfc1918.v4
 nips.ranges.cloudflare.meta           # { source; terms; updated; }
 ```
-
-Every provider, group, preset and selection is a **range set**:
-`{ v4; v6; all; tags; meta; }`.
 
 ## Selecting and combining: `nips.lib`
 
@@ -60,36 +83,20 @@ nips.lib.tagged                       # { cdn = …; private = …; … }
 nips.lib.mk [ "10.0.0.0/8" "fd00::/8" ]
 ```
 
-Tags today: `cdn`, `proxy`, `private`, `cgnat`, `loopback`, `link-local`,
-`documentation`, `multicast`, `non-global`, `reserved-by-protocol`, and one
-`rfcNNNN` per cited RFC.
-List them with `nix eval github:hauskens/nips#lib.tagged --apply builtins.attrNames`.
+Tags: `cdn`, `proxy`, `egress`, `country-xx`, `private`, `cgnat`, `loopback`,
+`link-local`, `documentation`, `multicast`, `non-global`, `reserved-by-protocol`,
+and `rfcNNNN` for each RFC a `special` group cites. List them with
+`nix eval github:hauskens/nips#lib.tagged --apply builtins.attrNames`.
 
 ### Presets
-
-`nips.presets.<name>` holds named unions (`nix/presets.nix`):
 
 - `local`: private, loopback and link-local
 - `trusted-proxies-cloudflare`: Cloudflare plus `local`
 
-Your own presets are just `let edge = nips.lib.union [ … ]; in …`.
-
 ## Rendering: `nips.lib.formats`
 
 ```nix
-let n = inputs.nips.lib; edge = n.union [ "cloudflare" "special.rfc1918" ]; in {
-  # nftables: named sets (interval + auto-merge) and matching accept rules
-  networking.nftables.tables.edge = {
-    family = "inet";
-    content = n.formats.nftables.sets { name = "edge"; } edge + ''
-      chain input {
-        type filter hook input priority 0; policy accept;
-        ${n.formats.nftables.accept { name = "edge"; ports = [ 443 ]; } edge}
-      }
-    '';
-  };
-
-  # iptables (NixOS firewall without nftables)
+  # iptables (NixOS firewall)
   networking.firewall.extraCommands = n.formats.iptables.accept { ports = [ 443 ]; } "cloudflare";
   networking.firewall.extraStopCommands = n.formats.iptables.cleanup { ports = [ 443 ]; } "cloudflare";
 
@@ -97,21 +104,4 @@ let n = inputs.nips.lib; edge = n.union [ "cloudflare" "special.rfc1918" ]; in {
   services.nginx.commonHttpConfig = n.formats.nginx.realIp "cloudflare" + "real_ip_header CF-Connecting-IP;\n";
   services.traefik.staticConfigOptions.entryPoints.websecure.forwardedHeaders.trustedIPs =
     n.formats.traefik.trustedIPs "trusted-proxies-cloudflare";
-  # Caddy global options: servers { ${n.formats.caddy.trustedProxies "cloudflare"} }
-}
 ```
-
-`n.formats.lines set` gives one CIDR per line. Combine it with `pkgs.writeText` for tools that read a file.
-
-## Updating the data
-
-```sh
-nips check      # fetch and compare, write nothing (exit 1 if something differs)
-nips generate   # write new/changed snapshots; unchanged ones are left alone
-```
-
-Both refuse when a group would disappear, because consumers reference groups
-by name. Pass `--allow-group-removal` once you've decided that's fine.
-
-`nix flake check` runs the library tests (`nix/tests.nix`) and has `nft --check`
-validate every provider, group and preset.

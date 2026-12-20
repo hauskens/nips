@@ -38,6 +38,11 @@ struct Selection {
     /// by name will fail to evaluate, so this is refused by default.
     #[arg(long)]
     allow_group_removal: bool,
+    /// Accept that a provider's prefix count halves or grows more than
+    /// fivefold. Refused by default: it usually means a truncated or broken
+    /// upstream, which would silently shrink or bloat every consumer's sets.
+    #[arg(long)]
+    allow_large_change: bool,
 }
 
 #[tokio::main]
@@ -147,11 +152,27 @@ async fn process(
     for g in &gone {
         println!("  - group {g}");
     }
-    if !gone.is_empty() && !sel.allow_group_removal {
+    let volatile = kind.upstream().volatile_groups();
+    if !gone.is_empty() && volatile {
+        eprintln!(
+            "{kind:?}: warning: groups removed ({}); this provider's groups follow its data",
+            gone.join(", ")
+        );
+    }
+    if !gone.is_empty() && !volatile && !sel.allow_group_removal {
         return Err(format!(
             "groups would be removed ({}); consumers referencing them will break. \
              Rerun with --allow-group-removal to accept",
             gone.join(", ")
+        )
+        .into());
+    }
+    if let Some((old, now)) = snapshot::size_jump(stored.as_ref(), &new)
+        && !sel.allow_large_change
+    {
+        return Err(format!(
+            "prefix count would go from {old} to {now}; upstream may be truncated or broken. \
+             Rerun with --allow-large-change to accept"
         )
         .into());
     }
@@ -163,7 +184,14 @@ async fn process(
     Ok(status)
 }
 
+/// Above this many prefixes a diff is summarized as counts.
+const DIFF_LIMIT: usize = 100;
+
 fn print_diff(sign: char, r: &Ranges) {
+    if r.v4.len() + r.v6.len() > DIFF_LIMIT {
+        println!("  {sign} {} v4, {} v6 prefixes", r.v4.len(), r.v6.len());
+        return;
+    }
     for net in &r.v4 {
         println!("  {sign} {net}");
     }
