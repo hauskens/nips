@@ -24,6 +24,8 @@
     cargo-release
   ];
 
+  git-hooks.package = pkgs.pre-commit;
+
   git-hooks.hooks = {
     rustfmt.enable = true;
     clippy = {
@@ -31,6 +33,21 @@
       settings.denyWarnings = true;
     };
     nixfmt.enable = true;
+    shellcheck.enable = true;
+    shfmt.enable = true;
+    actionlint.enable = true;
+    deadnix.enable = true;
+    statix.enable = true;
+    check-merge-conflicts.enable = true;
+    check-toml.enable = true;
+    check-yaml.enable = true;
+    flake-check = {
+      enable = true;
+      name = "nix flake check";
+      entry = "nix flake check";
+      files = "\\.(nix|lock|json|rs|toml)$";
+      pass_filenames = false;
+    };
   };
 
   enterTest = ''

@@ -56,7 +56,7 @@ rec {
     else
       throw "nips: cannot resolve a ${builtins.typeOf x} to a range set";
 
-  union = xs: resolve xs;
+  union = resolve;
 
   v4Only =
     x:

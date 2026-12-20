@@ -151,31 +151,33 @@ in
         };
       in
       {
-        networking.firewall.enable = false;
-        networking.nftables.enable = true;
-        networking.nftables.tables.nips = {
-          family = "inet";
-          content = ''
-            ${formats.nftables.sets { name = "allowed"; } allowed}
-            ${formats.nftables.sets { name = "cloudflare"; } "cloudflare"}
-            ${formats.nftables.sets { name = "egress"; } "cloudflare-egress"}
-            chain input {
-              type filter hook input priority 0; policy drop;
-              ct state established,related accept
-              iif lo accept
-              meta l4proto { icmp, ipv6-icmp } accept
-              ip saddr @egress_v4 drop
-              ip6 saddr @egress_v6 drop
-            ${formats.nftables.accept {
-              name = "allowed";
-              ports = [ 8080 ];
-            } allowed}
-            ${formats.nftables.accept {
-              name = "cloudflare";
-              ports = [ 8081 ];
-            } "cloudflare"}
-            }
-          '';
+        networking = {
+          firewall.enable = false;
+          nftables.enable = true;
+          nftables.tables.nips = {
+            family = "inet";
+            content = ''
+              ${formats.nftables.sets { name = "allowed"; } allowed}
+              ${formats.nftables.sets { name = "cloudflare"; } "cloudflare"}
+              ${formats.nftables.sets { name = "egress"; } "cloudflare-egress"}
+              chain input {
+                type filter hook input priority 0; policy drop;
+                ct state established,related accept
+                iif lo accept
+                meta l4proto { icmp, ipv6-icmp } accept
+                ip saddr @egress_v4 drop
+                ip6 saddr @egress_v6 drop
+              ${formats.nftables.accept {
+                name = "allowed";
+                ports = [ 8080 ];
+              } allowed}
+              ${formats.nftables.accept {
+                name = "cloudflare";
+                ports = [ 8081 ];
+              } "cloudflare"}
+              }
+            '';
+          };
         };
         systemd.services.listen-8080 = listen 8080;
         systemd.services.listen-8081 = listen 8081;
