@@ -41,6 +41,30 @@
     check-merge-conflicts.enable = true;
     check-toml.enable = true;
     check-yaml.enable = true;
+    # Nix records the current branch as `ref` when it locks `git+file:.` on a
+    # clean tree; committed, it pins the lock to a branch other checkouts lack.
+    # Reads the staged lock, because devenv rewrites the working copy on start.
+    devenv-lock-no-ref = {
+      enable = true;
+      name = "devenv.lock has no branch ref";
+      entry = toString (
+        pkgs.writeShellScript "devenv-lock-no-ref" ''
+          refs=$(git show :devenv.lock | ${pkgs.jq}/bin/jq -r '
+            .nodes | to_entries[]
+            | select(.value.locked.type == "git" and (.value.locked.url | startswith("file:")))
+            | select(.value.locked.ref != null)
+            | "\(.key): \(.value.locked.ref)"')
+          if [ -n "$refs" ]; then
+            echo "devenv.lock pins local git inputs to a branch:"
+            echo "$refs"
+            echo "Remove the \"ref\" line(s), then git add devenv.lock."
+            exit 1
+          fi
+        ''
+      );
+      files = "^devenv\\.lock$";
+      pass_filenames = false;
+    };
     flake-check = {
       enable = true;
       name = "nix flake check";

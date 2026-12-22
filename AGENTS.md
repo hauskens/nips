@@ -104,6 +104,10 @@ others but fails the run; a guard refusal needs a manual run with the
 and on demand: `devenv test`, which builds the devenv shell, runs every git hook
 from `devenv.nix` on all files (formatters, linters, `nix flake check` with `vm`)
 and then `enterTest` (`cargo test`).
+The `devenv-lock-no-ref` hook fails if the staged `devenv.lock` pins the
+`nips` (`git+file:.`) input to a branch: Nix writes `ref` when it locks a clean
+tree and leaves it out on a dirty one, so the line comes and goes. Commit the
+lock without it.
 PRs opened with `GITHUB_TOKEN` trigger no `pull_request` workflows, so
 `update-data.sh` dispatches `check.yml` on the update branch after pushing;
 its status lands on the PR's commit, so it can be a required check.
