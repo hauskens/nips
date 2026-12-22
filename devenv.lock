@@ -59,6 +59,7 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
+        "ref": "refs/heads/devenv-update",
         "type": "git",
         "url": "file:."
       },
