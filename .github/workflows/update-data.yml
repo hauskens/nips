@@ -1,6 +1,6 @@
 # Regenerates data/ from upstream and opens one pull request per provider whose
-# snapshot changed and passed the flake checks (all but the `vm` NixOS test,
-# which needs KVM). One job, so `nips` is built once; see .github/update-data.sh.
+# snapshot changed and passed the flake checks. One job, so `nips` is built
+# once; see .github/update-data.sh.
 name: update data
 
 on:

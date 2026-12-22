@@ -50,6 +50,20 @@
     };
   };
 
+  # devenv tasks run --show-output nips:check [--input args="cloudflare --allow-large-change"]
+  tasks =
+    let
+      nips = cmd: ''
+        cd "$DEVENV_ROOT"
+        # shellcheck disable=SC2046 # split args into words
+        cargo run --quiet -- ${cmd} $(jq -r '.args // ""' <<<"''${DEVENV_TASK_INPUT:-{\}}")
+      '';
+    in
+    {
+      "nips:check".exec = nips "check";
+      "nips:generate".exec = nips "generate";
+    };
+
   enterTest = ''
     cargo test
   '';
